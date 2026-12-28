@@ -1,7 +1,3 @@
-#!/usr/bin/env node
-/* devofc.top server - zero dependencies.  Static site + local API.
-   Usage: node server.js     (PORT=8080 optional) */
-'use strict';
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -10,11 +6,13 @@ const url = require('url');
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const ROOT = path.join(__dirname, 'public');
-const DATA = path.join(__dirname, 'data');
-const UP = path.join(__dirname, 'uploads');
+// VERCEL FIX: /var/task is read-only, only /tmp is writable
+const BASE = process.env.VERCEL ? '/tmp' : __dirname;
+const DATA = path.join(BASE, 'data');
+const UP = path.join(BASE, 'uploads');
 const STORE = path.join(DATA, 'store.json');
-fs.mkdirSync(DATA, { recursive: true });
-fs.mkdirSync(UP, { recursive: true });
+try { fs.mkdirSync(DATA, { recursive: true }); } catch (e) {}
+try { fs.mkdirSync(UP, { recursive: true }); } catch (e) {}
 
 let store = { autoreply: { text: {}, image: {}, sticker: {}, voice: {}, scope: {} }, callset: { video: { set: false }, voice: { set: false } }, thumbs: {} };
 try {
@@ -25,7 +23,7 @@ try {
   if (!store.callset) store.callset = { video: { set: false }, voice: { set: false } };
   if (!store.thumbs) store.thumbs = {};
 } catch (e) {}
-function saveStore() { try { fs.writeFileSync(STORE, JSON.stringify(store)); } catch (e) {} }
+function saveStore() { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(STORE, JSON.stringify(store)); } catch (e) {} }
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
@@ -92,7 +90,6 @@ function parseMultipart(buf, ct) {
 
 async function handleApi(req, res, pathname, q) {
   const method = req.method || 'GET';
-
   if (pathname === '/api/auth/session' && method === 'GET') return json(res, 200, {});
   if (pathname === '/api/auth/signin') return json(res, 200, {});
 
@@ -178,7 +175,6 @@ async function handleApi(req, res, pathname, q) {
     if (fp && isFile(fp)) return sendFile(res, fp);
     return json(res, 404, { success: false, error: 'No thumb stored for this key' });
   }
-
   return json(res, 404, { success: false, error: 'Endpoint not available in this build', path: pathname });
 }
 
@@ -187,12 +183,10 @@ const server = http.createServer(async function (req, res) {
   try { pathname = decodeURIComponent(url.parse(req.url).pathname || '/'); } catch (e) { pathname = '/'; }
   if (pathname.indexOf('\0') !== -1) { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Bad request'); }
   const q = url.parse(req.url, true).query || {};
-
   if (pathname.indexOf('/api/') === 0) {
     try { return await handleApi(req, res, pathname, q); }
     catch (e) { return json(res, 500, { success: false, error: String(e && e.message || e) }); }
   }
-
   let file = inside(ROOT, path.normalize(pathname).replace(/^(\/|\\)+/, ''));
   if (!file) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('Forbidden'); }
   if (pathname.slice(-1) === '/') file = path.join(file, 'index.html');
@@ -211,6 +205,9 @@ const server = http.createServer(async function (req, res) {
   fs.createReadStream(hit).pipe(res);
 });
 
-server.listen(PORT, HOST, function () {
-  console.log('devofc.top running  ->  http://localhost:' + PORT + '   (serving ' + ROOT + ')');
-});
+if (!process.env.VERCEL) {
+  server.listen(PORT, HOST, function () {
+    console.log('running -> http://localhost:' + PORT + ' (serving ' + ROOT + ')');
+  });
+}
+module.exports = server;
