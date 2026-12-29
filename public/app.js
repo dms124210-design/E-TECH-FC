@@ -34,7 +34,7 @@
   var token = '';
   try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { token = ''; }
 
-  var VIEWS = ['home', 'dashboard', 'pair', 'profile', 'about', 'api', 'apipage', 'service', 'contact', 'feedback', 'fulldp', 'react', 'vote'];
+  var VIEWS = ['home', 'auth', 'admin', 'dashboard', 'pair', 'profile', 'about', 'api', 'apipage', 'service', 'contact', 'feedback', 'fulldp', 'react', 'vote'];
   var VIEW_PATHS = {
     '/': 'home', '/index.html': 'home', '/index': 'home', '/home': 'home',
     '/bot': 'pair', '/pair': 'pair', '/create-bot': 'pair',
@@ -981,9 +981,19 @@
     if (body) body.setAttribute('hidden', '');
   }
 
+  function ensureAdminView() {
+    var main = document.getElementById('etech-main-content');
+    if (!main || document.querySelector('section.view[data-view="admin"]')) return;
+    var sec = document.createElement('section');
+    sec.className = 'view et-view'; sec.setAttribute('data-view', 'admin'); sec.setAttribute('data-label', 'Admin Panel'); sec.hidden = true;
+    sec.innerHTML = '<div class="et-wrap"><header class="et-head"><span class="et-eyebrow">OWNER CONTROL</span><h1>Admin Panel</h1><p>Owner account details and administrator access.</p></header><div id="adminGuard" class="et-card" hidden></div><div id="adminApp"><div class="et-card" style="margin-bottom:16px"><h2>Owner information</h2><div class="et-grid"><div><span class="et-muted et-small">MY WHATSAPP NUMBER</span><strong>254726476468</strong></div><div><span class="et-muted et-small">OWNER EMAIL</span><strong>affiliateguru547@gmail.com</strong></div><div><span class="et-muted et-small">SECOND EMAIL</span><strong>kingredbot73@gmail.com</strong></div><div><span class="et-muted et-small">GITHUB USERNAME</span><strong id="adminGithubName">Configure GITHUB_USERNAME</strong></div></div><p class="et-muted et-small" style="margin-top:14px">Passwords and OAuth secrets are never displayed in the admin panel. Set ADMIN_PASSWORD, GITHUB_CLIENT_SECRET and GOOGLE_CLIENT_SECRET in your hosting environment variables.</p></div><div id="adminStats" class="et-grid et-grid-4"></div><div class="et-card"><h2>Account administration</h2><p class="et-muted">Use the existing user-management tools in your database/admin API. OAuth sign-in is enabled after provider credentials are configured.</p><p><a class="et-btn ghost" href="#/dashboard">Dashboard login</a></p></div></div></div>';
+    main.appendChild(sec);
+  }
+
   function enterAdmin() {
+    ensureAdminView();
     if (!state.user) {
-      adminGuard('<h3>Admin area</h3><p class="et-muted">Sign in with an administrator account to open this page.</p><div class="et-row"><a class="et-btn" href="#/auth">Sign in</a></div>');
+      adminGuard('<h3>Admin area</h3><p class="et-muted">Sign in with an administrator account to open this page.</p><div class="et-row"><a class="et-btn" href="#/dashboard">Sign in</a></div>');
       return;
     }
     if (state.user.role !== 'admin') {
@@ -996,6 +1006,7 @@
     if (body) body.removeAttribute('hidden');
     adminTab('overview');
     loadAdminStats();
+    api('/api/admin/owner').then(function (d) { var name = document.getElementById('adminGithubName'); if (name) name.textContent = d.githubUsername || 'dms124210-design'; }).catch(function () {});
     loadAdminUsers();
     loadAdminAnns();
     loadAdminSlots();
@@ -1226,6 +1237,13 @@
     note.className = 'et-inline-msg';
     note.style.cssText = 'margin:10px 0 0;color:#ff6b6b;font-size:13px;text-align:center';
     if (form) form.appendChild(note);
+    var submitButton = form ? form.querySelector('button[type="submit"]') : null;
+    function updateLoginButton() {
+      if (submitButton) submitButton.disabled = !(tel && digits(tel.value).length >= 7 && pass && String(pass.value || '').length > 0);
+    }
+    on(tel, 'input', updateLoginButton);
+    on(pass, 'input', updateLoginButton);
+    updateLoginButton();
     on(form, 'submit', function (e) {
       e.preventDefault();
       var phone = digits(tel ? tel.value : '');
@@ -1242,7 +1260,7 @@
         toast('Welcome back, ' + d.user.username);
       }).catch(function (err) {
         note.textContent = err.message || 'Authentication failed. Please verify your credentials.';
-        if (btn) btn.disabled = false;
+        updateLoginButton();
       });
     });
     var create = gate.querySelector('.create-strip button');
@@ -1312,11 +1330,20 @@
   }
 
   function boot() {
+    // OAuth providers return a short-lived session token in the hash query.
+    try {
+      var oauthParams = new URLSearchParams((location.hash.split('?')[1] || ''));
+      var oauthToken = oauthParams.get('oauth');
+      var oauthError = oauthParams.get('oauth_error');
+      if (oauthToken) { saveToken(oauthToken); history.replaceState(null, '', '/#/dashboard'); }
+      if (oauthError) { history.replaceState(null, '', '/#/dashboard'); setTimeout(function () { toast(oauthError, true); }, 300); }
+    } catch (e) { /* ignore malformed callback parameters */ }
     // Start the intro dismissal timer before initializing optional features.
     // A setup error in any later initializer must not leave the loading screen stuck.
     var loaderFallback = setTimeout(hideOverlays, 12500);
     window.addEventListener('load', function () { setTimeout(function () { clearTimeout(loaderFallback); hideOverlays(); }, 11500); }, { once: true });
 
+    ensureAdminView();
     wireChrome();
     watchLanguageChanges();
     if (document.readyState === 'complete') setTimeout(hideOverlays, 11500);
