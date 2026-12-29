@@ -1,0 +1,40 @@
+{
+  "name": "E TECH OFC — WhatsApp Bot & APIs",
+  "short_name": "E TECH OFC",
+  "description": "E TECH OFC — WhatsApp bot hosting, pairing, full DP, auto react, community chat and gifts.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#05060f",
+  "theme_color": "#05060f",
+  "lang": "en",
+  "categories": ["utilities", "productivity", "social"],
+  "icons": [
+    {
+      "src": "/images/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Dashboard", "url": "/#/dashboard", "icons": [{ "src": "/images/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Pair Bot", "url": "/#/pair", "icons": [{ "src": "/images/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Community Chat", "url": "/#/chat", "icons": [{ "src": "/images/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
