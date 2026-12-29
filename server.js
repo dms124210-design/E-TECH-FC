@@ -85,6 +85,9 @@ const SCHEMA = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL,
     phone TEXT UNIQUE,
+    email TEXT,
+    oauth_provider TEXT,
+    oauth_id TEXT,
     password TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'user',
     coins INTEGER NOT NULL DEFAULT 0,
@@ -199,6 +202,11 @@ const DEFAULT_SETTINGS = {
 
 async function seed() {
   for (const sql of SCHEMA) await run(sql);
+  for (const sql of [
+    'ALTER TABLE users ADD COLUMN email TEXT',
+    'ALTER TABLE users ADD COLUMN oauth_provider TEXT',
+    'ALTER TABLE users ADD COLUMN oauth_id TEXT',
+  ]) { try { await run(sql); } catch (e) { /* column already exists */ } }
 
   const admin = await one("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
   if (!admin) {
@@ -363,6 +371,76 @@ app.use('/api', attachUser, async (_req, res, next) => {
 app.get('/api/health', wrap(async (_req, res) => ok(res, { status: 'ok', time: nowIso(), storage: TURSO_URL ? 'turso' : 'local-file' })));
 
 /* ------------------------------------------------------------- /api/auth */
+
+/* --------------------------------------------------------- OAuth sign-in */
+function adminEmails() {
+  return String(process.env.ADMIN_EMAILS || 'affiliateguru547@gmail.com,kingredbot73@gmail.com').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
+}
+function oauthState(provider) { return jwt.sign({ provider, nonce: crypto.randomBytes(18).toString('hex') }, JWT_SECRET, { expiresIn: '10m' }); }
+function oauthCallbackUrl(provider) { return (process.env.APP_URL || '').replace(/\/$/, '') + '/api/auth/' + provider + '/callback'; }
+function oauthConfigured(provider) {
+  return provider === 'github' ? !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET && process.env.APP_URL) : !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.APP_URL);
+}
+function oauthStart(provider, res) {
+  if (!oauthConfigured(provider)) return res.status(503).send('Sign-in provider is not configured. Set the OAuth client ID, client secret and APP_URL environment variables.');
+  const state = oauthState(provider);
+  const redirect = oauthCallbackUrl(provider);
+  const url = provider === 'github'
+    ? 'https://github.com/login/oauth/authorize?' + new URLSearchParams({ client_id: process.env.GITHUB_CLIENT_ID, redirect_uri: redirect, scope: 'read:user user:email', state }).toString()
+    : 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: 'code', scope: 'openid email profile', state, access_type: 'online' }).toString();
+  res.redirect(url);
+}
+async function oauthFinish(provider, req, res) {
+  try {
+    if (!oauthConfigured(provider) || !req.query.code || !req.query.state) throw new Error('OAuth configuration or authorization code is missing.');
+    const state = jwt.verify(String(req.query.state), JWT_SECRET);
+    if (state.provider !== provider) throw new Error('Invalid sign-in state.');
+    const redirect = oauthCallbackUrl(provider);
+    let profile;
+    if (provider === 'github') {
+      const tokenRes = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: process.env.GITHUB_CLIENT_ID, client_secret: process.env.GITHUB_CLIENT_SECRET, code: req.query.code, redirect_uri: redirect }) });
+      const tokenData = await tokenRes.json();
+      if (!tokenData.access_token) throw new Error('GitHub did not approve the sign-in.');
+      const headers = { Authorization: 'Bearer ' + tokenData.access_token, Accept: 'application/vnd.github+json', 'User-Agent': 'E-TECH-OFC' };
+      const userRes = await fetch('https://api.github.com/user', { headers });
+      const gh = await userRes.json();
+      const emailRes = await fetch('https://api.github.com/user/emails', { headers });
+      const emails = await emailRes.json();
+      const primary = Array.isArray(emails) ? emails.find((e) => e.primary && e.verified) : null;
+      profile = { id: String(gh.id), username: String(gh.login || gh.name || 'GitHub user').slice(0,40), email: primary ? primary.email : (gh.email || '') };
+    } else {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: req.query.code, client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, redirect_uri: redirect, grant_type: 'authorization_code' }) });
+      const tokenData = await tokenRes.json();
+      if (!tokenData.access_token) throw new Error('Google did not approve the sign-in.');
+      const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + tokenData.access_token } });
+      const g = await userRes.json();
+      if (!g.email_verified) throw new Error('Use a verified Google email address.');
+      profile = { id: String(g.sub), username: String(g.name || g.email.split('@')[0]).slice(0,40), email: String(g.email || '') };
+    }
+    if (!profile.email) throw new Error('The provider did not return a verified email address.');
+    const email = profile.email.toLowerCase();
+    let user = await one('SELECT * FROM users WHERE lower(email) = lower(?)', [email]);
+    if (!user) {
+      const role = adminEmails().includes(email) ? 'admin' : 'user';
+      const randomPassword = bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), 10);
+      const created = await run('INSERT INTO users (username, phone, email, oauth_provider, oauth_id, password, role, coins, created_at) VALUES (?,NULL,?,?,?,?,?,?,?)', [profile.username, email, provider, profile.id, randomPassword, role, 0, nowIso()]);
+      user = await one('SELECT * FROM users WHERE id = ?', [created.lastId]);
+    } else {
+      const role = adminEmails().includes(email) ? 'admin' : user.role;
+      await run('UPDATE users SET oauth_provider = ?, oauth_id = ?, role = ? WHERE id = ?', [provider, profile.id, role, user.id]);
+      user = await one('SELECT * FROM users WHERE id = ?', [user.id]);
+    }
+    const token = signToken(user);
+    return res.redirect('/#/dashboard?oauth=' + encodeURIComponent(token));
+  } catch (err) {
+    return res.redirect('/#/dashboard?oauth_error=' + encodeURIComponent(err.message || 'Sign-in failed'));
+  }
+}
+app.get('/api/auth/google', (req, res) => oauthStart('google', res));
+app.get('/api/auth/github', (req, res) => oauthStart('github', res));
+app.get('/api/auth/google/callback', (req, res) => oauthFinish('google', req, res));
+app.get('/api/auth/github/callback', (req, res) => oauthFinish('github', req, res));
+
 app.post('/api/auth/register', wrap(async (req, res) => {
   const settings = await getSettings();
   if (settings.registrationOpen === 'false') return bad(res, 403, 'Registration is closed right now.');
@@ -671,6 +749,12 @@ app.post('/api/feedback', wrap(async (req, res) => {
 }));
 
 /* ------------------------------------------------------------ /api/admin */
+app.get('/api/admin/owner', needAdmin, wrap(async (_req, res) => ok(res, {
+  phone: process.env.ADMIN_PHONE || '254726476468',
+  emails: adminEmails(),
+  githubUsername: process.env.GITHUB_USERNAME || 'dms124210-design',
+})));
+
 app.get('/api/admin/stats', needAdmin, wrap(async (_req, res) => {
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
   const dayAgo = new Date(Date.now() - 864e5).toISOString();
