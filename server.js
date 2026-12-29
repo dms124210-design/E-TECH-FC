@@ -15,6 +15,7 @@ const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { createClient } = require('@libsql/client');
+const pairBridge = require('./pair-bridge');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -633,34 +634,34 @@ app.post('/api/gifts/send', needAuth, wrap(async (req, res) => {
 }));
 
 /* ------------------------------------------------------------- /api/pair */
-function makeCode() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const pick = () => alphabet[crypto.randomInt(alphabet.length)];
-  const part = () => pick() + pick() + pick() + pick();
-  return part() + '-' + part();
-}
-
 app.post('/api/pair/start', wrap(async (req, res) => {
   const number = digits(req.body.number || req.body.phone);
   if (number.length < 7 || number.length > 15) return bad(res, 400, 'Enter your number with the country code, e.g. 254726476468');
-  const code = makeCode();
+  // Ask the separately deployed Baileys bot server for a real WhatsApp code.
+  const remote = await pairBridge.createPair(number);
+  const code = remote.displayCode || remote.pairingCode || remote.code || remote.kingCode;
+  if (!code) return bad(res, 502, 'Bot server did not return a pairing code.');
   const id = crypto.randomBytes(12).toString('hex');
   const now = Date.now();
   await run('INSERT INTO pairs (id, number, code, qr, status, mode, user_id, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)', [
-    id, number, code, null, 'waiting', 'demo', req.user ? req.user.id : null, new Date(now).toISOString(), new Date(now + 5 * 60 * 1000).toISOString(),
+    id, number, String(code), null, 'waiting', 'live', req.user ? req.user.id : null,
+    new Date(now).toISOString(), new Date(now + 5 * 60 * 1000).toISOString(),
   ]);
   if (req.user) await run("UPDATE users SET paired_bot = ?, bot_status = 'pairing' WHERE id = ?", [number, req.user.id]);
-  return ok(res, { sessionId: id, code, number, status: 'waiting', expiresAt: new Date(now + 5 * 60 * 1000).toISOString(), mode: 'demo' });
+  return ok(res, { sessionId: id, code: String(code), number, status: 'waiting', expiresAt: new Date(now + 5 * 60 * 1000).toISOString(), mode: 'live', server: 'bot-server' });
 }));
 
 app.post('/api/pair/qr', wrap(async (req, res) => {
+  // The deviceId is also the local session ID, allowing status polling on either deployment.
   const id = crypto.randomBytes(12).toString('hex');
+  const remote = await pairBridge.createQr(id);
+  if (!remote.qr && !remote.qrImage) return bad(res, 502, 'Bot server did not return a QR code.');
   const now = Date.now();
-  const qr = '2@ETECH:' + Buffer.from(id).toString('base64') + ',3@demo';
   await run('INSERT INTO pairs (id, number, code, qr, status, mode, user_id, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)', [
-    id, '', null, qr, 'waiting', 'demo', req.user ? req.user.id : null, new Date(now).toISOString(), new Date(now + 5 * 60 * 1000).toISOString(),
+    id, '', null, remote.qr || remote.qrImage, remote.state === 'online' ? 'connected' : 'waiting', 'live', req.user ? req.user.id : null,
+    new Date(now).toISOString(), new Date(now + 5 * 60 * 1000).toISOString(),
   ]);
-  return ok(res, { sessionId: id, qr, status: 'waiting', expiresAt: new Date(now + 5 * 60 * 1000).toISOString(), mode: 'demo' });
+  return ok(res, { sessionId: id, qr: remote.qr || '', qrImage: remote.qrImage || '', status: remote.state || 'waiting', expiresAt: new Date(now + 5 * 60 * 1000).toISOString(), mode: 'live' });
 }));
 
 app.get('/api/pair/status/:id', wrap(async (req, res) => {
@@ -670,16 +671,22 @@ app.get('/api/pair/status/:id', wrap(async (req, res) => {
     await run("UPDATE pairs SET status = 'expired' WHERE id = ?", [p.id]);
     p.status = 'expired';
   }
+  if (p.status === 'waiting' && p.mode === 'live') {
+    let remote;
+    if (p.number) {
+      remote = await pairBridge.pairStatus(p.number);
+      const bot = remote.bots && remote.bots[p.number];
+      if (bot && bot.connected) p.status = 'connected';
+    } else {
+      remote = await pairBridge.qrStatus(p.id);
+      if (remote.connected || remote.state === 'online') p.status = 'connected';
+    }
+    if (p.status === 'connected') {
+      await run("UPDATE pairs SET status = 'connected' WHERE id = ?", [p.id]);
+      if (p.user_id) await run("UPDATE users SET bot_status = 'online', paired_bot = ? WHERE id = ?", [p.number || (remote && remote.number) || 'QR session', p.user_id]);
+    }
+  }
   return ok(res, { session: p, status: p.status });
-}));
-
-app.post('/api/pair/confirm', wrap(async (req, res) => {
-  const p = await one('SELECT * FROM pairs WHERE id = ?', [String(req.body.sessionId || '')]);
-  if (!p) return bad(res, 404, 'Pairing session not found.');
-  if (p.status !== 'waiting') return bad(res, 400, 'This pairing session is ' + p.status + '.');
-  await run("UPDATE pairs SET status = 'connected' WHERE id = ?", [p.id]);
-  if (p.user_id) await run("UPDATE users SET bot_status = 'online', paired_bot = ? WHERE id = ?", [p.number, p.user_id]);
-  return ok(res, { status: 'connected' });
 }));
 
 app.get('/api/pair/history', wrap(async (req, res) => {
