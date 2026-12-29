@@ -4,9 +4,10 @@
 // Keep URLs here (server-side only); do not put this file in /public.
 // Example: ['https://bot-one.example.com', 'https://bot-two.example.com']
 const botServerUrls = [
-  'kingmd-v4-2-production.up.railway.app',
-   'https://kingmd-v4-production-1e87d594.up.railway.app',
-  // 'https://YOUR-BOT-SERVER-3',
+  'https://kingmd-v4-2-production.up.railway.app',
+  'https://kingmd-v4-production-1e87d594.up.railway.app',
+  // Add more separately deployed bot servers below:
+  // 'https://your-third-bot-server.up.railway.app',
 ];
 
 // Optional environment override: BOT_SERVER_URLS="https://one,https://two"

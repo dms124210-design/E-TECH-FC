@@ -41,9 +41,9 @@ async function request(path, options) {
       const error = new Error(data.error || `Bot server request failed (${response.status}).`);
       error.status = response.status;
       lastError = error;
-      // A client/business response (e.g. invalid number) should be returned
-      // directly; only server-side failures should trigger another server.
-      if (response.status < 500) throw error;
+      // Retry another configured server when this server is busy/rate-limited.
+      // Invalid input/authentication errors should be returned immediately.
+      if (response.status < 500 && ![408, 425, 429].includes(response.status)) throw error;
     } catch (error) {
       if (error.status && error.status < 500) throw error;
       lastError = error.name === 'AbortError'

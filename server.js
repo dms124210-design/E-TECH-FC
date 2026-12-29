@@ -16,6 +16,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { createClient } = require('@libsql/client');
 const pairBridge = require('./pair-bridge');
+const QRCode = require('qrcode');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -656,12 +657,17 @@ app.post('/api/pair/qr', wrap(async (req, res) => {
   const id = crypto.randomBytes(12).toString('hex');
   const remote = await pairBridge.createQr(id);
   if (!remote.qr && !remote.qrImage) return bad(res, 502, 'Bot server did not return a QR code.');
+  // Some bot deployments return only the raw QR value. Convert it to a real
+  // scannable image on the app server so the browser never displays payload text.
+  const qrImage = remote.qrImage || (remote.qr
+    ? await QRCode.toDataURL(remote.qr, { errorCorrectionLevel: 'M', margin: 2, width: 320 })
+    : '');
   const now = Date.now();
   await run('INSERT INTO pairs (id, number, code, qr, status, mode, user_id, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)', [
     id, '', null, remote.qr || remote.qrImage, remote.state === 'online' ? 'connected' : 'waiting', 'live', req.user ? req.user.id : null,
     new Date(now).toISOString(), new Date(now + 5 * 60 * 1000).toISOString(),
   ]);
-  return ok(res, { sessionId: id, qr: remote.qr || '', qrImage: remote.qrImage || '', status: remote.state || 'waiting', expiresAt: new Date(now + 5 * 60 * 1000).toISOString(), mode: 'live' });
+  return ok(res, { sessionId: id, qrImage, status: remote.state || 'waiting', expiresAt: new Date(now + 5 * 60 * 1000).toISOString(), mode: 'live', server: remote.server || 'bot-server' });
 }));
 
 app.get('/api/pair/status/:id', wrap(async (req, res) => {
