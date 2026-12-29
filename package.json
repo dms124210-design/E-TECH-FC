@@ -1,27 +1,21 @@
 {
-  "name": "e-tech-ofc-site",
+  "name": "etech-ofc-webapp",
   "version": "1.0.0",
   "private": true,
-  "description": "E TECH OFC website and API",
+  "description": "E TECH OFC — plain Express web app (no Next.js, no React, no TypeScript)",
+  "main": "server.js",
   "scripts": {
-    "prebuild": "node scripts/site-manifest.mjs",
-    "build": "next build",
-    "start": "next start",
-    "dev": "next dev",
-    "lint": "next lint"
+    "start": "node server.js",
+    "dev": "node server.js"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=18"
   },
   "dependencies": {
-    "next": "^15.5.7",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0"
-  },
-  "devDependencies": {
-    "@types/node": "^22.15.30",
-    "@types/react": "^19.1.8",
-    "@types/react-dom": "^19.1.7",
-    "typescript": "^5.8.3"
+    "@libsql/client": "^0.14.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2"
   }
 }
