@@ -923,8 +923,8 @@
           pairMsg('<strong>Starting QR session…</strong>');
           api('/api/pair/qr', { method: 'POST', body: {} }).then(function (d) {
             pairMsg('<div class="et-item-top"><strong>Scan the QR with WhatsApp</strong><span class="et-badge warn" id="etPairStatus">' + esc(d.status || 'waiting') + '</span></div>' +
-              '<p>Open WhatsApp → Linked devices → Link a device, then scan the code from the bot console.</p>' +
-              '<p class="et-small et-muted" style="word-break:break-all">QR payload: ' + esc(d.qr || '') + '</p>');
+              '<p>Open WhatsApp → Linked devices → Link a device, then scan this QR code.</p>' +
+              (d.qrImage ? '<img alt="Scan this WhatsApp linking QR code" src="' + esc(d.qrImage) + '" style="display:block;width:min(300px,100%);height:auto;margin:14px auto;background:#fff;padding:10px;border-radius:14px;image-rendering:pixelated">' : '<p class="et-small et-muted">The bot server did not provide a scannable QR image. Please try another server.</p>'));
             startPairPoll(d.sessionId);
           }).catch(function (err) { pairMsg('<strong>Could not start QR session</strong><p>' + esc(err.message) + '</p>', true); });
         }
@@ -947,9 +947,9 @@
         primary.dataset.originalLabel = primary.innerHTML;
         primary.innerHTML = '<span>REQUESTING CODE…</span>';
         api('/api/pair/start', { method: 'POST', body: { number: number } }).then(function (d) {
-          pairMsg('<div class="et-item-top"><strong>Demo pairing response</strong><span class="et-badge warn">DEMO MODE</span></div>' +
+          pairMsg('<div class="et-item-top"><strong>Live WhatsApp pairing code</strong><span class="et-badge ok">BOT SERVER</span></div>' +
             '<p style="font-size:26px;font-weight:800;letter-spacing:3px;margin:8px 0">' + esc(d.code) + '</p>' +
-            '<p>The button and request are working, but this server currently generates a test code only. It is not a live WhatsApp linking code. A Baileys pairing service must be connected before this can pair a real device.</p>');
+            '<p>Enter this code in WhatsApp → Linked devices → Link with phone number.</p>');
           startPairPoll(d.sessionId);
         }).catch(function (err) {
           pairMsg('<strong>Could not create a pairing code</strong><p>' + esc(err.message) + '</p>', true);
