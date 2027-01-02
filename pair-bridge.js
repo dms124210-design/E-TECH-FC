@@ -16,8 +16,14 @@ function serverUrls() {
   return clean;
 }
 
-async function request(path, options) {
+async function request(path, options, preferredServer) {
   const urls = serverUrls();
+  const preferred = String(preferredServer || '').replace(/\/+$/, '');
+  if (preferred && urls.includes(preferred)) {
+    const index = urls.indexOf(preferred);
+    urls.splice(index, 1);
+    urls.unshift(preferred);
+  }
   // Rotate the first-choice server for each new request, then fail over to
   // the remaining servers if a server is unreachable or returns a 5xx error.
   const start = nextServerIndex % urls.length;
@@ -64,7 +70,7 @@ async function request(path, options) {
 module.exports = {
   createPair: (number) => request('/api/pair', { method: 'POST', body: { number } }),
   createQr: (deviceId) => request('/api/qr?deviceId=' + encodeURIComponent(deviceId)),
-  pairStatus: (number) => request('/api/status?numbers=' + encodeURIComponent(number)),
-  qrStatus: (deviceId) => request('/api/qr-status?deviceId=' + encodeURIComponent(deviceId)),
+  pairStatus: (number, serverUrl) => request('/api/status?numbers=' + encodeURIComponent(number), null, serverUrl),
+  qrStatus: (deviceId, serverUrl) => request('/api/qr-status?deviceId=' + encodeURIComponent(deviceId), null, serverUrl),
   health: () => request('/api/health'),
 };

@@ -153,6 +153,7 @@ const SCHEMA = [
     status TEXT NOT NULL DEFAULT 'waiting',
     mode TEXT NOT NULL DEFAULT 'demo',
     user_id INTEGER,
+    server_url TEXT,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
   )`,
@@ -208,6 +209,7 @@ async function seed() {
     'ALTER TABLE users ADD COLUMN email TEXT',
     'ALTER TABLE users ADD COLUMN oauth_provider TEXT',
     'ALTER TABLE users ADD COLUMN oauth_id TEXT',
+    'ALTER TABLE pairs ADD COLUMN server_url TEXT',
   ]) { try { await run(sql); } catch (e) { /* column already exists */ } }
 
   const admin = await one("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
@@ -644,8 +646,8 @@ app.post('/api/pair/start', wrap(async (req, res) => {
   if (!code) return bad(res, 502, 'Bot server did not return a pairing code.');
   const id = crypto.randomBytes(12).toString('hex');
   const now = Date.now();
-  await run('INSERT INTO pairs (id, number, code, qr, status, mode, user_id, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)', [
-    id, number, String(code), null, 'waiting', 'live', req.user ? req.user.id : null,
+  await run('INSERT INTO pairs (id, number, code, qr, status, mode, user_id, server_url, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [
+    id, number, String(code), null, 'waiting', 'live', req.user ? req.user.id : null, remote.server || null,
     new Date(now).toISOString(), new Date(now + 5 * 60 * 1000).toISOString(),
   ]);
   if (req.user) await run("UPDATE users SET paired_bot = ?, bot_status = 'pairing' WHERE id = ?", [number, req.user.id]);
@@ -663,8 +665,8 @@ app.post('/api/pair/qr', wrap(async (req, res) => {
     ? await QRCode.toDataURL(remote.qr, { errorCorrectionLevel: 'M', margin: 2, width: 320 })
     : '');
   const now = Date.now();
-  await run('INSERT INTO pairs (id, number, code, qr, status, mode, user_id, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)', [
-    id, '', null, remote.qr || remote.qrImage, remote.state === 'online' ? 'connected' : 'waiting', 'live', req.user ? req.user.id : null,
+  await run('INSERT INTO pairs (id, number, code, qr, status, mode, user_id, server_url, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)', [
+    id, '', null, remote.qr || remote.qrImage, remote.state === 'online' ? 'connected' : 'waiting', 'live', req.user ? req.user.id : null, remote.server || null,
     new Date(now).toISOString(), new Date(now + 5 * 60 * 1000).toISOString(),
   ]);
   return ok(res, { sessionId: id, qrImage, status: remote.state || 'waiting', expiresAt: new Date(now + 5 * 60 * 1000).toISOString(), mode: 'live', server: remote.server || 'bot-server' });
@@ -680,11 +682,11 @@ app.get('/api/pair/status/:id', wrap(async (req, res) => {
   if (p.status === 'waiting' && p.mode === 'live') {
     let remote;
     if (p.number) {
-      remote = await pairBridge.pairStatus(p.number);
+      remote = await pairBridge.pairStatus(p.number, p.server_url);
       const bot = remote.bots && remote.bots[p.number];
       if (bot && bot.connected) p.status = 'connected';
     } else {
-      remote = await pairBridge.qrStatus(p.id);
+      remote = await pairBridge.qrStatus(p.id, p.server_url);
       if (remote.connected || remote.state === 'online') p.status = 'connected';
     }
     if (p.status === 'connected') {
