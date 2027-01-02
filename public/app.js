@@ -913,8 +913,16 @@
 
     var tel = sec.querySelector('input[type="tel"]') || sec.querySelector('input');
     var primary = sec.querySelector('button.primary-btn');
+    var numberLabel = tel ? tel.closest('.number-input') : null;
+    var numberHint = tel ? tel.closest('.number-input') : null;
+    if (numberLabel) numberLabel = numberLabel.previousElementSibling;
+    if (tel && tel.closest('.card-content')) {
+      var content = tel.closest('.card-content');
+      numberHint = content.querySelector('.number-hint');
+    }
+    var heading = sec.querySelector('.card-header h2');
+    var description = sec.querySelector('.card-header p');
 
-    // The example is a placeholder only. Visitors must enter their own number.
     if (tel) {
       tel.value = '';
       tel.readOnly = false;
@@ -929,34 +937,91 @@
       primary.removeAttribute('disabled');
       primary.setAttribute('aria-disabled', 'false');
     }
+
     var result = document.createElement('div');
     result.id = 'etPairResult';
     result.style.display = 'none';
-
     if (primary && primary.parentNode) primary.parentNode.insertBefore(result, primary);
     else sec.appendChild(result);
 
-    var tabButtons = $$('button', sec).filter(function (b) { return /pair code|qr/i.test(b.textContent || ''); });
-    tabButtons.forEach(function (b) {
-      b.addEventListener('click', function () {
-        tabButtons.forEach(function (x) { x.classList.remove('active'); });
-        b.classList.add('active');
-        if (/qr/i.test(b.textContent || '')) {
-          pairMsg('<strong>Starting QR session…</strong>');
-          api('/api/pair/qr', { method: 'POST', body: {} }).then(function (d) {
-            pairMsg('<div class="et-item-top"><strong>Scan the QR with WhatsApp</strong><span class="et-badge warn" id="etPairStatus">' + esc(d.status || 'waiting') + '</span></div>' +
-              '<p>Open WhatsApp → Linked devices → Link a device, then scan this QR code.</p>' +
-              (d.qrImage ? '<img alt="Scan this WhatsApp linking QR code" src="' + esc(d.qrImage) + '" style="display:block;width:min(300px,100%);height:auto;margin:14px auto;background:#fff;padding:10px;border-radius:14px;image-rendering:pixelated">' : '<p class="et-small et-muted">The bot server did not provide a scannable QR image. Please try another server.</p>'));
-            startPairPoll(d.sessionId);
-          }).catch(function (err) { pairMsg('<strong>Could not start QR session</strong><p>' + esc(err.message) + '</p>', true); });
+    var tabButtons = $$('button', sec).filter(function (b) {
+      return /pair code|qr scanner/i.test((b.textContent || '').replace(/\s+/g, ' ').trim());
+    });
+    var pairTab = tabButtons.find(function (b) { return /pair code/i.test(b.textContent || ''); });
+    var qrTab = tabButtons.find(function (b) { return /qr scanner/i.test(b.textContent || ''); });
+    var currentMode = 'pair';
+
+    function setMode(mode) {
+      currentMode = mode;
+      tabButtons.forEach(function (b) { b.classList.toggle('active', b === (mode === 'qr' ? qrTab : pairTab)); });
+      if (tel) {
+        var wrap = tel.closest('.number-input');
+        if (wrap) wrap.style.display = mode === 'qr' ? 'none' : '';
+        tel.style.display = mode === 'qr' ? 'none' : '';
+      }
+      if (numberLabel) numberLabel.style.display = mode === 'qr' ? 'none' : '';
+      if (numberHint) numberHint.style.display = mode === 'qr' ? 'none' : '';
+      if (primary) primary.style.display = mode === 'qr' ? 'none' : '';
+      if (heading) heading.textContent = mode === 'qr' ? 'Scan QR Code' : 'Generate Pair Code';
+      if (description) description.textContent = mode === 'qr'
+        ? 'Open WhatsApp → Linked devices and scan the live QR code.'
+        : 'Enter your WhatsApp number to get an 8-digit link code.';
+      if (mode === 'pair') {
+        stopPairPoll();
+        result.style.display = 'none';
+      }
+    }
+
+    function showQr() {
+      setMode('qr');
+      result.style.display = 'block';
+      pairMsg('<div class="et-item-top"><strong>Starting live QR session…</strong><span class="et-badge warn">PLEASE WAIT</span></div><p>Connecting to your bot server and preparing a scannable image.</p>');
+      requestQr();
+    }
+
+    function requestQr() {
+      result.style.display = 'block';
+      api('/api/pair/qr', { method: 'POST', body: {} }).then(function (d) {
+        var image = typeof d.qrImage === 'string' ? d.qrImage.trim() : '';
+        // Never render the raw QR payload as text. The API must return an image URL/data URI.
+        if (!image || (!/^data:image\//i.test(image) && !/^https?:\/\//i.test(image))) {
+          throw new Error('The bot server did not return a QR image. Please check the bot server QR endpoint.');
         }
+        pairMsg(
+          '<div class="et-item-top"><strong>Scan the QR with WhatsApp</strong><span class="et-badge warn" id="etPairStatus">' + esc(d.status || 'waiting') + '</span></div>' +
+          '<p>Open WhatsApp → Linked devices → Link a device, then scan this image.</p>' +
+          '<div style="display:flex;justify-content:center;margin:16px auto;padding:10px;background:#fff;border-radius:16px;width:min(320px,100%);box-sizing:border-box">' +
+          '<img id="etLiveQrImage" alt="Live WhatsApp linking QR code" src="' + esc(image) + '" style="display:block;width:100%;height:auto;max-width:300px;image-rendering:pixelated" />' +
+          '</div><button type="button" id="etRefreshQr" class="et-btn sm">↻ REFRESH QR CODE</button>' +
+          '<p class="et-small et-muted">Scan this QR using WhatsApp → Linked devices. The QR session expires; refresh to request a new one.</p>'
+        );
+        var refresh = document.getElementById('etRefreshQr');
+        if (refresh) refresh.addEventListener('click', function () {
+          stopPairPoll();
+          refresh.disabled = true;
+          refresh.textContent = 'GENERATING…';
+          requestQr();
+        });
+        startPairPoll(d.sessionId);
+      }).catch(function (err) {
+        pairMsg('<strong>Could not load QR image</strong><p>' + esc(err.message || 'QR request failed.') + '</p><button type="button" id="etRetryQr" class="et-btn sm">↻ TRY AGAIN</button>', true);
+        var retry = document.getElementById('etRetryQr');
+        if (retry) retry.addEventListener('click', requestQr);
+      });
+    }
+
+    tabButtons.forEach(function (b) {
+      b.addEventListener('click', function (event) {
+        if (event) event.preventDefault();
+        if (/qr scanner/i.test(b.textContent || '')) showQr();
+        else setMode('pair');
       });
     });
 
     if (primary) {
       primary.addEventListener('click', function (event) {
         if (event) event.preventDefault();
-        if (primary.dataset.requesting === '1') return;
+        if (currentMode !== 'pair' || primary.dataset.requesting === '1') return;
         var number = digits(tel ? tel.value : '');
         if (number.length < 7 || number.length > 15) {
           pairMsg('<strong>Enter a valid WhatsApp number</strong><p>Include your country code without +. Example: 254726476468</p>', true);
@@ -969,21 +1034,29 @@
         primary.dataset.originalLabel = primary.innerHTML;
         primary.innerHTML = '<span>REQUESTING CODE…</span>';
         api('/api/pair/start', { method: 'POST', body: { number: number } }).then(function (d) {
+          if (!d.code) throw new Error('The bot server did not return a pairing code.');
           pairMsg('<div class="et-item-top"><strong>Live WhatsApp pairing code</strong><span class="et-badge ok">BOT SERVER</span></div>' +
             '<p id="etGeneratedPairCode" style="font-size:26px;font-weight:800;letter-spacing:3px;margin:8px 0">' + esc(d.code) + '</p>' +
             '<button type="button" id="etCopyPairCode" class="et-btn sm">📋 COPY CODE</button>' +
             '<p id="etCopyPairFeedback" class="et-small et-muted">Copy the code and enter it in WhatsApp → Linked devices → Link with phone number.</p>');
           var copyButton = document.getElementById('etCopyPairCode');
-          if (copyButton) copyButton.addEventListener('click', function () {
+          function copyGeneratedCode(showToast) {
             copyPairCode(d.code).then(function (ok) {
               var feedback = document.getElementById('etCopyPairFeedback');
-              if (ok) { copyButton.textContent = '✓ COPIED TO CLIPBOARD'; if (feedback) feedback.textContent = 'Code copied. Paste it in WhatsApp Linked Devices.'; toast('Pairing code copied ✓'); }
-              else { if (feedback) feedback.textContent = 'Copy was blocked. Please select and copy the code above.'; toast('Could not copy code', true); }
+              if (ok) {
+                if (copyButton) copyButton.textContent = '✓ COPIED TO CLIPBOARD';
+                if (feedback) feedback.textContent = 'Code copied automatically. Paste it in WhatsApp Linked Devices → Link with phone number.';
+                if (showToast) toast('Pairing code copied ✓');
+              } else {
+                if (copyButton) copyButton.textContent = '📋 COPY CODE';
+                if (feedback) feedback.textContent = 'Automatic copy was blocked. Tap COPY CODE to copy it.';
+                if (showToast) toast('Could not copy code. Tap COPY CODE.', true);
+              }
             });
-          });
-          copyPairCode(d.code).then(function (ok) {
-            if (ok) { if (copyButton) copyButton.textContent = '✓ COPIED TO CLIPBOARD'; var feedback = document.getElementById('etCopyPairFeedback'); if (feedback) feedback.textContent = 'Code copied automatically. Paste it in WhatsApp Linked Devices.'; }
-          });
+          }
+          if (copyButton) copyButton.addEventListener('click', function () { copyGeneratedCode(true); });
+          // Attempt automatic copy after the user-initiated request, while keeping a visible manual button.
+          copyGeneratedCode(false);
           startPairPoll(d.sessionId);
         }).catch(function (err) {
           pairMsg('<strong>Could not create a pairing code</strong><p>' + esc(err.message) + '</p>', true);
@@ -996,6 +1069,7 @@
       });
     }
 
+    setMode('pair');
     $$('button', sec).forEach(function (b) {
       if (b.classList.contains('btn-dashboard') || b.classList.contains('btn-settings')) b.addEventListener('click', function () { go('dashboard'); });
       if (b.classList.contains('footer-pill')) b.addEventListener('click', function () { go(b.classList.contains('accent') ? 'dashboard' : 'home'); });
