@@ -857,6 +857,28 @@
     box.innerHTML = '<div class="et-item' + (bad ? '' : '') + '">' + html + '</div>';
   }
 
+
+  function copyPairCode(code) {
+    var value = String(code || '').trim();
+    if (!value) return Promise.resolve(false);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(value).then(function () { return true; }).catch(function () { return fallbackCopy(value); });
+    }
+    return Promise.resolve(fallbackCopy(value));
+  }
+
+  function fallbackCopy(value) {
+    var field = document.createElement('textarea');
+    field.value = value;
+    field.setAttribute('readonly', '');
+    field.style.position = 'fixed'; field.style.opacity = '0';
+    document.body.appendChild(field); field.select();
+    var copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+    field.remove();
+    return copied;
+  }
+
   function stopPairPoll() {
     if (state.pairTimer) { clearInterval(state.pairTimer); state.pairTimer = null; }
   }
@@ -948,8 +970,20 @@
         primary.innerHTML = '<span>REQUESTING CODE…</span>';
         api('/api/pair/start', { method: 'POST', body: { number: number } }).then(function (d) {
           pairMsg('<div class="et-item-top"><strong>Live WhatsApp pairing code</strong><span class="et-badge ok">BOT SERVER</span></div>' +
-            '<p style="font-size:26px;font-weight:800;letter-spacing:3px;margin:8px 0">' + esc(d.code) + '</p>' +
-            '<p>Enter this code in WhatsApp → Linked devices → Link with phone number.</p>');
+            '<p id="etGeneratedPairCode" style="font-size:26px;font-weight:800;letter-spacing:3px;margin:8px 0">' + esc(d.code) + '</p>' +
+            '<button type="button" id="etCopyPairCode" class="et-btn sm">📋 COPY CODE</button>' +
+            '<p id="etCopyPairFeedback" class="et-small et-muted">Copy the code and enter it in WhatsApp → Linked devices → Link with phone number.</p>');
+          var copyButton = document.getElementById('etCopyPairCode');
+          if (copyButton) copyButton.addEventListener('click', function () {
+            copyPairCode(d.code).then(function (ok) {
+              var feedback = document.getElementById('etCopyPairFeedback');
+              if (ok) { copyButton.textContent = '✓ COPIED TO CLIPBOARD'; if (feedback) feedback.textContent = 'Code copied. Paste it in WhatsApp Linked Devices.'; toast('Pairing code copied ✓'); }
+              else { if (feedback) feedback.textContent = 'Copy was blocked. Please select and copy the code above.'; toast('Could not copy code', true); }
+            });
+          });
+          copyPairCode(d.code).then(function (ok) {
+            if (ok) { if (copyButton) copyButton.textContent = '✓ COPIED TO CLIPBOARD'; var feedback = document.getElementById('etCopyPairFeedback'); if (feedback) feedback.textContent = 'Code copied automatically. Paste it in WhatsApp Linked Devices.'; }
+          });
           startPairPoll(d.sessionId);
         }).catch(function (err) {
           pairMsg('<strong>Could not create a pairing code</strong><p>' + esc(err.message) + '</p>', true);
