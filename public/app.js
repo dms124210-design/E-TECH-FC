@@ -511,6 +511,18 @@
   }
 
   function renderAuthUI() {
+    // Reuse the existing Google/GitHub account dashboard on the Profile screen.
+    var profileGuest = document.querySelector('[data-view="profile"] [data-auth="guest"]');
+    var authCard = document.querySelector('[data-view="auth"] .et-auth-card');
+    if (profileGuest && authCard && !profileGuest.dataset.providersReady) {
+      var providerCard = authCard.cloneNode(true);
+      var closeLink = providerCard.querySelector('.et-auth-close');
+      if (closeLink) closeLink.remove();
+      profileGuest.appendChild(providerCard);
+      profileGuest.dataset.providersReady = '1';
+    }
+    var profileView = document.querySelector('[data-view="profile"]');
+    if (profileView) profileView.classList.toggle('profile-guest', !state.user);
     $$('[data-auth="guest"]').forEach(function (n) { if (state.user) n.setAttribute('hidden', ''); else n.removeAttribute('hidden'); });
     $$('[data-auth="user"]').forEach(function (n) { if (state.user) n.removeAttribute('hidden'); else n.setAttribute('hidden', ''); });
     $$('[data-admin-link]').forEach(function (n) {
@@ -944,9 +956,11 @@
     if (primary && primary.parentNode) primary.parentNode.insertBefore(result, primary);
     else sec.appendChild(result);
 
-    var tabButtons = $$('button', sec).filter(function (b) {
-      return /pair code|qr scanner/i.test((b.textContent || '').replace(/\s+/g, ' ').trim());
-    });
+    var modeSwitcher = sec.querySelector('.mode-switcher');
+    var tabButtons = modeSwitcher ? Array.prototype.slice.call(modeSwitcher.querySelectorAll('button')) :
+      $$('button', sec).filter(function (b) {
+        return /pair code|qr scanner/i.test((b.textContent || '').replace(/\s+/g, ' ').trim());
+      });
     var pairTab = tabButtons.find(function (b) { return /pair code/i.test(b.textContent || ''); });
     var qrTab = tabButtons.find(function (b) { return /qr scanner/i.test(b.textContent || ''); });
     var currentMode = 'pair';
@@ -975,7 +989,7 @@
     function showQr() {
       setMode('qr');
       result.style.display = 'block';
-      pairMsg('<div class="et-item-top"><strong>Starting live QR session…</strong><span class="et-badge warn">PLEASE WAIT</span></div><p>Connecting to your bot server and preparing a scannable image.</p>');
+      pairMsg('<div class="et-item-top"><strong>Scan QR Code</strong><span class="et-badge warn">CONNECTING</span></div><p>Connecting to your bot server and preparing a scannable WhatsApp image.</p>');
       requestQr();
     }
 
@@ -1035,28 +1049,23 @@
         primary.innerHTML = '<span>REQUESTING CODE…</span>';
         api('/api/pair/start', { method: 'POST', body: { number: number } }).then(function (d) {
           if (!d.code) throw new Error('The bot server did not return a pairing code.');
-          pairMsg('<div class="et-item-top"><strong>Live WhatsApp pairing code</strong><span class="et-badge ok">BOT SERVER</span></div>' +
-            '<p id="etGeneratedPairCode" style="font-size:26px;font-weight:800;letter-spacing:3px;margin:8px 0">' + esc(d.code) + '</p>' +
-            '<button type="button" id="etCopyPairCode" class="et-btn sm">📋 COPY CODE</button>' +
-            '<p id="etCopyPairFeedback" class="et-small et-muted">Copy the code and enter it in WhatsApp → Linked devices → Link with phone number.</p>');
-          var copyButton = document.getElementById('etCopyPairCode');
-          function copyGeneratedCode(showToast) {
-            copyPairCode(d.code).then(function (ok) {
-              var feedback = document.getElementById('etCopyPairFeedback');
-              if (ok) {
-                if (copyButton) copyButton.textContent = '✓ COPIED TO CLIPBOARD';
-                if (feedback) feedback.textContent = 'Code copied automatically. Paste it in WhatsApp Linked Devices → Link with phone number.';
-                if (showToast) toast('Pairing code copied ✓');
-              } else {
-                if (copyButton) copyButton.textContent = '📋 COPY CODE';
-                if (feedback) feedback.textContent = 'Automatic copy was blocked. Tap COPY CODE to copy it.';
-                if (showToast) toast('Could not copy code. Tap COPY CODE.', true);
-              }
-            });
-          }
-          if (copyButton) copyButton.addEventListener('click', function () { copyGeneratedCode(true); });
-          // Attempt automatic copy after the user-initiated request, while keeping a visible manual button.
-          copyGeneratedCode(false);
+          pairMsg('<div class="et-pair-result-card">' +
+            '<div class="et-pair-result-heading"><span class="et-pair-ready-icon" aria-hidden="true">✓</span>' +
+            '<div class="et-pair-result-title"><strong>CODE GENERATED</strong><p class="et-pair-ready">Ready to link device</p></div>' +
+            '<span class="et-badge ok">READY</span></div>' +
+            '<div class="et-pair-code-panel"><p id="etGeneratedPairCode" class="et-pair-code">' + esc(d.code) + '</p>' +
+            '<div id="etCopyPairFeedback" class="et-pair-copy-status">✓ &nbsp; COPIED TO CLIPBOARD</div></div>' +
+            '<p class="et-small et-muted et-pair-instructions"><span aria-hidden="true">▯</span> &nbsp; Open WhatsApp → Linked Devices → Link with phone number and enter the code.</p>' +
+            '</div>');
+          // Copy automatically; the green status strip mirrors the supplied reference screenshot.
+          copyPairCode(d.code).then(function (ok) {
+            var feedback = document.getElementById('etCopyPairFeedback');
+            if (feedback) {
+              feedback.textContent = ok ? '✓  COPIED TO CLIPBOARD' : 'SELECT THE CODE TO COPY';
+              feedback.classList.toggle('is-copied', !!ok);
+              feedback.classList.toggle('copy-unavailable', !ok);
+            }
+          });
           startPairPoll(d.sessionId);
         }).catch(function (err) {
           pairMsg('<strong>Could not create a pairing code</strong><p>' + esc(err.message) + '</p>', true);

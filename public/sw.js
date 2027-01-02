@@ -1,5 +1,5 @@
 /* E TECH OFC — service worker (app shell + runtime cache) */
-const CACHE = 'etech-ofc-v2-language-loader-fix';
+const CACHE = 'etech-ofc-v3-qrfix-20270102';
 const CORE = [
   '/',
   '/index.html',
@@ -51,7 +51,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // static files: cache first, then network (and cache it)
+  // App code and HTML are network-first so a deployment cannot remain hidden
+  // behind an older cached JavaScript bundle on mobile browsers.
+  if (url.pathname === '/app.js' || url.pathname === '/index.html') {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => undefined);
+        }
+        return res;
+      }).catch(() => caches.match(req).then((cached) => cached || caches.match(url.pathname))),
+    );
+    return;
+  }
+
+  // Other static files: cache first, then network (and cache it).
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

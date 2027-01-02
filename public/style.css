@@ -5418,3 +5418,55 @@ section[data-view="pair"] .number-input input[type="tel"] { cursor: text !import
     font-size: 15px !important;
   }
 }
+
+
+/* Pairing code result: match the supplied reference (no standalone copy button). */
+.et-pair-ready{margin:2px 0 12px;font-weight:750;color:var(--text,#f4f7ff)}
+.et-pair-code-panel{padding:16px 14px 12px;border:1px solid rgba(74,119,190,.24);border-radius:18px;background:rgba(30,39,75,.72);text-align:center}
+.et-pair-code{margin:2px 0 16px!important;font-size:clamp(25px,6vw,34px)!important;line-height:1.3;font-weight:850!important;letter-spacing:5px!important;color:#f5f7ff;user-select:all}
+.et-pair-copy-status{min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(57,213,145,.48);border-radius:12px;color:#43d995;background:rgba(29,150,105,.09);font-weight:850;letter-spacing:.8px;font-size:14px}
+.et-pair-copy-status.copy-unavailable{color:#f5c45b;border-color:rgba(245,196,91,.45)}
+.et-pair-instructions{margin:14px 0 0!important;padding:14px;border-radius:12px;background:rgba(20,32,65,.75)}
+
+/* Account access is a centered app-themed popup; provider URLs and auth flow are unchanged. */
+.et-auth-view{position:fixed!important;inset:0!important;z-index:9998!important;min-height:100dvh!important;height:100dvh!important;padding:18px 14px!important;display:flex!important;align-items:center!important;justify-content:center!important;overflow-y:auto!important;background:rgba(2,5,17,.82)!important;backdrop-filter:blur(9px)}
+.et-auth-view[hidden]{display:none!important}
+.et-auth-backdrop{position:fixed!important;inset:0!important;z-index:-1!important;background:radial-gradient(circle at 50% 20%,rgba(32,157,255,.16),transparent 52%)!important}
+.et-auth-card{position:relative!important;width:min(100%,560px)!important;min-height:0!important;max-height:calc(100dvh - 36px)!important;overflow-y:auto!important;padding:34px 28px 28px!important;border-radius:24px!important;background:linear-gradient(145deg,#111a35,#0b1024 75%)!important;border:1px solid rgba(43,185,255,.45)!important;box-shadow:0 24px 80px rgba(0,0,0,.58),0 0 32px rgba(30,155,255,.12)!important}
+.et-auth-close{position:absolute;right:18px;top:12px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;border-radius:12px;color:#aebbd4;text-decoration:none;font-size:30px;line-height:1}
+.et-auth-close:hover{background:rgba(50,165,255,.12);color:#fff}
+.et-auth-brand-mark{margin:2px 42px 18px 0;align-self:flex-start;font-weight:950;letter-spacing:2px;font-size:clamp(20px,5vw,27px);color:#f4f7ff}
+.et-auth-brand-mark span{color:#39baff}
+.et-auth-art{display:none!important}
+.et-auth-secure{margin-top:4px;padding:8px 16px!important;border-color:rgba(40,205,239,.3)!important;color:#42d8f2!important;background:rgba(18,144,180,.1)!important}
+.et-auth-secure i{background:#35d5ee!important;box-shadow:0 0 12px #35d5ee!important}
+.et-auth-card h1{margin:20px 0 10px!important;font-size:clamp(25px,6vw,36px)!important;letter-spacing:-.6px!important}
+.et-auth-card h1 span{background:linear-gradient(90deg,#42d8f2,#398bff)!important;background-clip:text!important;-webkit-background-clip:text!important}
+.et-auth-copy{margin:0 0 24px!important;font-size:15px!important;color:#aab6ce!important}
+.et-auth-providers{gap:12px!important}
+.et-auth-provider{min-height:62px!important;padding:12px 16px!important;border:1px solid rgba(57,174,255,.35)!important;border-radius:14px!important;background:linear-gradient(120deg,rgba(36,93,155,.35),rgba(25,39,78,.88))!important;color:#f5f8ff!important;font-size:14px!important;letter-spacing:.1px!important}
+.et-auth-provider:hover{background:linear-gradient(120deg,rgba(39,142,204,.48),rgba(30,58,110,.95))!important;border-color:#3bbaf4!important}
+.et-auth-provider .et-google-g{background:none!important;color:#45c9f0!important;-webkit-text-fill-color:#45c9f0!important}
+.et-auth-provider svg{color:#45c9f0!important}
+.et-auth-arrow{color:#54cafa!important}
+.et-auth-note{margin:22px 0 0!important;color:#9aa9c4!important;font-size:13px!important;line-height:1.5}
+@media(max-width:600px){.et-auth-card{padding:30px 20px 24px!important;border-radius:20px!important}.et-auth-provider{min-height:58px!important}.et-auth-foot{display:none!important}}
+
+
+/* Profile guest state: show the same existing Google/GitHub dashboard, not a second sign-in prompt. */
+.et-view[data-view="profile"].profile-guest > .et-wrap > .et-head{display:none!important}
+.et-profile-auth{width:100%;display:flex;justify-content:center;align-items:flex-start;padding:8px 0 24px}
+.et-profile-auth .et-auth-card{width:min(100%,560px)!important;max-width:560px!important;max-height:none!important;overflow:visible!important;margin:0!important}
+.et-profile-auth .et-auth-card .et-auth-art{display:none!important}
+
+/* Pair-code success panel follows the supplied reference layout. */
+.et-pair-result-card{padding:22px 22px 20px;border:1px solid rgba(57,213,145,.28);border-radius:22px;background:linear-gradient(145deg,rgba(18,47,48,.55),rgba(19,31,53,.92));box-shadow:0 0 24px rgba(44,211,151,.07)}
+.et-pair-result-heading{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.et-pair-ready-icon{width:58px;height:58px;flex:0 0 58px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:rgba(35,181,133,.16);color:#43d995;font-size:30px;font-weight:800}
+.et-pair-result-title{min-width:0;flex:1}
+.et-pair-result-title strong{display:block;color:#43d995;font-size:14px;letter-spacing:1px}
+.et-pair-result-title .et-pair-ready{margin:4px 0 0!important;font-size:17px;font-weight:750;color:var(--text,#f4f7ff)}
+.et-pair-result-heading .et-badge{flex:0 0 auto}
+.et-pair-result-card .et-pair-code-panel{padding:20px 18px 14px}
+.et-pair-result-card .et-pair-instructions{line-height:1.55}
+@media(max-width:480px){.et-pair-result-card{padding:18px 16px}.et-pair-ready-icon{width:50px;height:50px;flex-basis:50px}.et-pair-result-heading{gap:10px}}
